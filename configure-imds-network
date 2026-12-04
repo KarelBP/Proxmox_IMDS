@@ -1,0 +1,17 @@
+#!/bin/bash
+
+set -e
+
+IP=/usr/sbin/ip
+
+# Assign the IMDS address to both VLAN interfaces.
+$IP addr replace 169.254.169.254/32 dev VLAN10
+$IP addr replace 169.254.169.254/32 dev VLAN20
+
+# Configure routing table 100.
+$IP route replace 10.0.10.0/24 dev VLAN10 table 100
+$IP route replace 10.0.20.0/24 dev VLAN20 table 100
+
+# Recreate the policy routing rule.
+$IP rule del priority 32765 from 169.254.169.254/32 table 100 2>/dev/null || true
+$IP rule add priority 32765 from 169.254.169.254/32 table 100
