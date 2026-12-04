@@ -1,0 +1,11 @@
+[Unit]
+Description=Proxmox IMDS ARP isolation
+After=networking.service pve-firewall.service proxmox-firewall.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/nft -f /etc/nftables.d/metadata-arp.nft
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
