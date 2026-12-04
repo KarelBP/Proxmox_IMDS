@@ -1,0 +1,11 @@
+[Unit]
+Description=Proxmox IMDS network configuration
+After=networking.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/configure-imds-network
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
