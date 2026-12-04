@@ -1,0 +1,17 @@
+#!/usr/sbin/nft -f
+
+define metadata_ip = 169.254.169.254
+
+destroy table bridge metadata_arp
+
+table bridge metadata_arp {
+    chain forward {
+        type filter hook forward priority 0; policy accept;
+
+        oifname "vmbr1.10" arp operation request arp daddr ip $metadata_ip counter drop
+        iifname "vmbr1.10" arp operation request arp daddr ip $metadata_ip counter drop
+
+        oifname "vmbr1.20" arp operation request arp daddr ip $metadata_ip counter drop
+        iifname "vmbr1.20" arp operation request arp daddr ip $metadata_ip counter drop
+    }
+}
