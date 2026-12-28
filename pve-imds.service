@@ -5,9 +5,9 @@ Requires=imds-network.service
 
 [Service]
 Type=simple
-User=proxmox-imds
-Group=proxmox-imds
-ExecStart=/usr/bin/python3 /usr/local/sbin/proxmox-imds.py
+User=pve-imds
+Group=pve-imds
+ExecStart=/usr/bin/python3 /opt/pve-imds/pve-imds.py
 Restart=on-failure
 RestartSec=5
 AmbientCapabilities=CAP_NET_BIND_SERVICE

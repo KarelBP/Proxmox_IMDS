@@ -1,0 +1,1 @@
+pve-imds ALL=(root) NOPASSWD: /usr/bin/pvesh get *

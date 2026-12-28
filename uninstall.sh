@@ -22,7 +22,7 @@ done
 # Stop and disable services.
 echo "Stopping and disabling services..."
 
-systemctl disable --now proxmox-imds.service || true
+systemctl disable --now pve-imds.service || true
 systemctl disable --now metadata-arp.service || true
 systemctl disable --now imds-network.service || true
 
@@ -36,35 +36,36 @@ fi
 # Remove IMDS IP addresses.
 echo "Removing IMDS IP addresses..."
 
-$IP addr del 169.254.169.254/32 dev VLAN10 2>/dev/null || true
-$IP addr del 169.254.169.254/32 dev VLAN20 2>/dev/null || true
+# Search all interfaces, the configuration may have changed since the last start.
+$IP -o -4 addr show to 169.254.169.254/32 | while read -r _ INTERFACE _; do
+    $IP addr del 169.254.169.254/32 dev "$INTERFACE" || true
+done
 
-# Remove routing table entries.
-echo "Removing IMDS routes..."
-
-$IP route del 10.0.10.0/24 dev VLAN10 table 100 2>/dev/null || true
-$IP route del 10.0.20.0/24 dev VLAN20 table 100 2>/dev/null || true
-
-# Remove policy routing rule.
+# Remove the policy routing rule created by older versions.
 $IP rule del priority 32765 from 169.254.169.254/32 table 100 2>/dev/null || true
 
 # Remove installed files.
 echo "Removing installed files..."
 
-rm -f /etc/sudoers.d/proxmox-imds
+rm -f /etc/sudoers.d/pve-imds
 rm -f /etc/systemd/system/imds-network.service
-rm -f /etc/systemd/system/proxmox-imds.service
+rm -f /etc/systemd/system/pve-imds.service
 rm -f /etc/systemd/system/metadata-arp.service
 
-rm -f /usr/local/sbin/configure-imds-network
-rm -f /usr/local/sbin/proxmox-imds.py
-rm -f /etc/nftables.d/metadata-arp.nft
+rm -f /opt/pve-imds/configure-imds-network
+rm -f /opt/pve-imds/configure-imds-arp
+rm -f /opt/pve-imds/pve-imds.py
+rm -f /opt/pve-imds/metadata-arp.nft
+
+rm -f /etc/pve-imds/interfaces
+rmdir /etc/pve-imds 2>/dev/null || true
+rmdir /opt/pve-imds 2>/dev/null || true
 
 # Remove service account.
 echo "Removing service account..."
 
-if id proxmox-imds >/dev/null 2>&1; then
-    userdel proxmox-imds
+if id pve-imds >/dev/null 2>&1; then
+    userdel pve-imds
 fi
 
 # Reload systemd configuration.

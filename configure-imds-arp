@@ -1,0 +1,45 @@
+#!/bin/bash
+
+set -e
+
+NFT=/usr/sbin/nft
+CONFIG=/etc/pve-imds/interfaces
+RULES=/opt/pve-imds/metadata-arp.nft
+
+# Recreate the table with empty sets.
+$NFT -f "$RULES"
+
+# Isolate every bridge listed in the configuration file.
+# The second test handles a last line without a trailing newline.
+while read -r INTERFACE || [ -n "$INTERFACE" ]; do
+    # Skip empty lines.
+    if [ -z "$INTERFACE" ]; then
+        continue
+    fi
+
+    $NFT add element bridge metadata_arp imds_bridges "{ \"$INTERFACE\" }"
+    FOUND=0
+
+    for PORT_PATH in /sys/class/net/"$INTERFACE"/brif/*; do
+        # Without any port the pattern stays unexpanded.
+        if [ ! -e "$PORT_PATH" ]; then
+            continue
+        fi
+
+        PORT="${PORT_PATH##*/}"
+
+        # Proxmox VE connects guests through ports with these names.
+        # Every other port is an uplink.
+        if [[ "$PORT" =~ ^(tap[0-9]+i|veth[0-9]+i|fwpr[0-9]+p)[0-9]+$ ]]; then
+            continue
+        fi
+
+        $NFT add element bridge metadata_arp uplinks "{ \"$PORT\" }"
+        echo "Blocking IMDS ARP from $PORT, uplink of $INTERFACE"
+        FOUND=1
+    done
+
+    if [ "$FOUND" -eq 0 ]; then
+        echo "WARNING: No uplink found for $INTERFACE, requests from outside are not blocked there" >&2
+    fi
+done < "$CONFIG"

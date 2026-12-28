@@ -6,16 +6,21 @@ import json
 import logging
 import os
 import re
+import socket
 import subprocess
 import threading
 import time
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from socketserver import TCPServer
 from urllib.parse import urlsplit
 
 
 LISTEN_ADDRESS = "169.254.169.254"
 LISTEN_PORT = 80
+
+# Interfaces to listen on, one name per line; also read by the shell scripts
+INTERFACES_PATH = "/etc/pve-imds/interfaces"
 
 # Cluster-wide view of pmxcfs; every node sees the configs of all guests
 PVE_NODES_DIR = "/etc/pve/nodes"
@@ -56,6 +61,24 @@ CONFIG_CACHE = {}
 CONFIG_CACHE_LOCK = threading.Lock()
 
 
+def load_interfaces(config_path):
+    interfaces = []
+
+    with open(config_path, encoding="utf-8") as config_file:
+        for line in config_file:
+            interface_name = line.strip()
+
+            if interface_name:
+                interfaces.append(interface_name)
+
+    if not interfaces:
+        raise ValueError(
+            "No interfaces configured in {}".format(config_path)
+        )
+
+    return interfaces
+
+
 def run_command(command):
     result = subprocess.run(
         command,
@@ -89,28 +112,26 @@ def run_pvesh(path, *args):
     return json.loads(output)
 
 
-def get_client_macs(client_ip):
+def get_client_mac(client_ip, interface_name):
+    # Different guests can use the same IP on different interfaces, so only the
+    # interface which accepted the request is searched
     output = run_command([
         "ip",
         "neigh",
         "show",
-        client_ip
+        client_ip,
+        "dev",
+        interface_name
     ])
 
-    macs = []
-    matches = NEIGH_LLADDR_PATTERN.finditer(output)
+    match = NEIGH_LLADDR_PATTERN.search(output)
 
-    for match in matches:
-        mac = match.group(1)
-        lower_mac = mac.lower()
+    if match is None:
+        return None
 
-        # The same IP can appear on several interfaces with the same MAC
-        if lower_mac in macs:
-            continue
+    mac = match.group(1)
 
-        macs.append(lower_mac)
-
-    return macs
+    return mac.lower()
 
 
 def get_config_path(node, resource_type, vmid):
@@ -391,6 +412,30 @@ def find_guest(client_mac):
     return guest
 
 
+class DeviceBoundServer(ThreadingHTTPServer):
+
+    def __init__(self, server_address, handler_class, interface_name):
+        # Must be set before the parent constructor, which calls server_bind()
+        self.interface_name = interface_name
+        super().__init__(server_address, handler_class)
+
+    def server_bind(self):
+        # Replies leave through this interface whatever the client address is,
+        # so no routes to the guest subnets are needed
+        device_name = self.interface_name.encode("utf-8")
+        self.socket.setsockopt(
+            socket.SOL_SOCKET,
+            socket.SO_BINDTODEVICE,
+            device_name
+        )
+
+        # HTTPServer.server_bind() would also do a reverse DNS lookup of the
+        # address, which delays the start of every socket when DNS is down
+        TCPServer.server_bind(self)
+        self.server_name = self.server_address[0]
+        self.server_port = self.server_address[1]
+
+
 class MetadataHandler(BaseHTTPRequestHandler):
 
     def send_json(self, status, data):
@@ -432,25 +477,17 @@ class MetadataHandler(BaseHTTPRequestHandler):
             # Rejects anything that is not a valid IP before it reaches a command
             ipaddress.ip_address(client_ip)
 
-            client_macs = get_client_macs(client_ip)
+            client_mac = get_client_mac(
+                client_ip,
+                self.server.interface_name
+            )
 
-            if len(client_macs) == 0:
+            if client_mac is None:
                 self.send_json(404, {
                     "error": "Client MAC address not found",
                     "client_ip": client_ip
                 })
                 return
-
-            # Same IP seen with different MACs (overlapping subnets): refuse to guess
-            if len(client_macs) > 1:
-                self.send_json(409, {
-                    "error": "Client IP maps to multiple MAC addresses",
-                    "client_ip": client_ip,
-                    "client_macs": client_macs
-                })
-                return
-
-            client_mac = client_macs[0]
 
             guest = find_guest(client_mac)
 
@@ -496,7 +533,8 @@ class MetadataHandler(BaseHTTPRequestHandler):
         message = format % args
 
         logging.info(
-            "%s - %s",
+            "%s %s - %s",
+            self.server.interface_name,
             self.client_address[0],
             message
         )
@@ -509,6 +547,18 @@ def main():
         format="%(asctime)s %(levelname)s %(message)s"
     )
 
+    interfaces = load_interfaces(INTERFACES_PATH)
+    servers = []
+
+    # Open all sockets first, so that a wrong interface name stops the service
+    for interface_name in interfaces:
+        server = DeviceBoundServer(
+            (LISTEN_ADDRESS, LISTEN_PORT),
+            MetadataHandler,
+            interface_name
+        )
+        servers.append(server)
+
     # Daemon thread: keeps the guest index and the pvesh cache fresh
     refresh_thread = threading.Thread(
         target=refresh_loop,
@@ -517,23 +567,32 @@ def main():
     )
     refresh_thread.start()
 
-    server = ThreadingHTTPServer(
-        (LISTEN_ADDRESS, LISTEN_PORT),
-        MetadataHandler
-    )
+    server_threads = []
 
-    logging.info(
-        "Metadata server listening on %s:%s",
-        LISTEN_ADDRESS,
-        LISTEN_PORT
-    )
+    for server in servers:
+        server_thread = threading.Thread(
+            target=server.serve_forever,
+            name="server-{}".format(server.interface_name),
+            daemon=True
+        )
+        server_thread.start()
+        server_threads.append(server_thread)
+
+        logging.info(
+            "Metadata server listening on %s:%s via %s",
+            LISTEN_ADDRESS,
+            LISTEN_PORT,
+            server.interface_name
+        )
 
     try:
-        server.serve_forever()
+        for server_thread in server_threads:
+            server_thread.join()
     except KeyboardInterrupt:
         logging.info("Stopping metadata server")
     finally:
-        server.server_close()
+        for server in servers:
+            server.server_close()
 
 
 if __name__ == "__main__":

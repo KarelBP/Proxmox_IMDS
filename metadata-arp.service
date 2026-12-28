@@ -4,7 +4,7 @@ After=networking.service pve-firewall.service proxmox-firewall.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/sbin/nft -f /etc/nftables.d/metadata-arp.nft
+ExecStart=/opt/pve-imds/configure-imds-arp
 RemainAfterExit=yes
 
 [Install]

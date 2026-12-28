@@ -3,15 +3,18 @@
 set -e
 
 IP=/usr/sbin/ip
+CONFIG=/etc/pve-imds/interfaces
 
-# Assign the IMDS address to both VLAN interfaces.
-$IP addr replace 169.254.169.254/32 dev VLAN10
-$IP addr replace 169.254.169.254/32 dev VLAN20
+# Assign the IMDS address to every interface listed in the configuration file.
+# No routes are needed: the IMDS server binds its sockets to the interfaces.
+# The second test handles a last line without a trailing newline.
+while read -r INTERFACE || [ -n "$INTERFACE" ]; do
+    # Skip empty lines.
+    if [ -z "$INTERFACE" ]; then
+        continue
+    fi
 
-# Configure routing table 100.
-$IP route replace 10.0.10.0/24 dev VLAN10 table 100
-$IP route replace 10.0.20.0/24 dev VLAN20 table 100
-
-# Recreate the policy routing rule.
-$IP rule del priority 32765 from 169.254.169.254/32 table 100 2>/dev/null || true
-$IP rule add priority 32765 from 169.254.169.254/32 table 100
+    # ifupdown2 ignores addresses with link scope. With global scope the SDN zone
+    # would report an error and Apply would remove the address.
+    $IP addr replace 169.254.169.254/32 dev "$INTERFACE" scope link
+done < "$CONFIG"

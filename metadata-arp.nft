@@ -5,13 +5,29 @@ define metadata_ip = 169.254.169.254
 destroy table bridge metadata_arp
 
 table bridge metadata_arp {
+    # Both sets are filled by configure-imds-arp
+
+    # Bridges from /etc/pve-imds/interfaces, for example VLAN10 and VLAN20
+    set imds_bridges {
+        type ifname
+    }
+
+    # Uplinks of these bridges, for example vmbr1.10 and vmbr1.20
+    set uplinks {
+        type ifname
+    }
+
+    # Requests from outside to the local node
+    chain input {
+        type filter hook input priority 0; policy accept;
+
+        iifname @uplinks arp operation request arp daddr ip $metadata_ip counter drop
+    }
+
+    # Requests to anyone else than the local node: other guests or the outside
     chain forward {
         type filter hook forward priority 0; policy accept;
 
-        oifname "vmbr1.10" arp operation request arp daddr ip $metadata_ip counter drop
-        iifname "vmbr1.10" arp operation request arp daddr ip $metadata_ip counter drop
-
-        oifname "vmbr1.20" arp operation request arp daddr ip $metadata_ip counter drop
-        iifname "vmbr1.20" arp operation request arp daddr ip $metadata_ip counter drop
+        meta ibrname @imds_bridges arp operation request arp daddr ip $metadata_ip counter drop
     }
 }

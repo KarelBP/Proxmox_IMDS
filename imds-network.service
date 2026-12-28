@@ -4,7 +4,7 @@ After=networking.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/configure-imds-network
+ExecStart=/opt/pve-imds/configure-imds-network
 RemainAfterExit=yes
 
 [Install]
