@@ -1,1 +1,5 @@
+# The service calls pvesh every 15 seconds. Do not log every call and its
+# session, the service itself logs requests and failed calls.
+Defaults:pve-imds !log_allowed, !pam_session
+
 pve-imds ALL=(root) NOPASSWD: /usr/bin/pvesh get *
