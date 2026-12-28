@@ -6,7 +6,7 @@ NFT=/usr/sbin/nft
 CONFIG=/etc/pve-imds/interfaces
 RULES=/opt/pve-imds/metadata-arp.nft
 
-# Recreate the table with empty sets.
+# Recreate the table with empty sets and an empty map.
 $NFT -f "$RULES"
 
 # Isolate every bridge listed in the configuration file.
@@ -18,6 +18,11 @@ while read -r INTERFACE || [ -n "$INTERFACE" ]; do
     fi
 
     $NFT add element bridge metadata_arp imds_bridges "{ \"$INTERFACE\" }"
+
+    # Packets for the IMDS address are redirected to this MAC address.
+    MAC="$(cat /sys/class/net/"$INTERFACE"/address)"
+    $NFT add element bridge metadata_arp bridge_macs "{ \"$INTERFACE\" : $MAC }"
+
     FOUND=0
 
     for PORT_PATH in /sys/class/net/"$INTERFACE"/brif/*; do
@@ -35,11 +40,11 @@ while read -r INTERFACE || [ -n "$INTERFACE" ]; do
         fi
 
         $NFT add element bridge metadata_arp uplinks "{ \"$PORT\" }"
-        echo "Blocking IMDS ARP from $PORT, uplink of $INTERFACE"
+        echo "Blocking IMDS traffic from $PORT, uplink of $INTERFACE"
         FOUND=1
     done
 
     if [ "$FOUND" -eq 0 ]; then
-        echo "WARNING: No uplink found for $INTERFACE, requests from outside are not blocked there" >&2
+        echo "WARNING: No uplink found for $INTERFACE, traffic from outside is not blocked there" >&2
     fi
 done < "$CONFIG"
