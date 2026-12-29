@@ -7,6 +7,11 @@ to the node. It only needs a route to `169.254.169.254` on its interface, for
 example `default dev eth0`. The exception is an address which the node itself
 uses, the node drops requests from it.
 
+This is a naïve implementation, intended for lab use. The request travels all
+the way to the bridge and only then the node asks who sent it: it looks up the
+IP address in its ARP table and the MAC address in the guest configs. In other
+words, it believes what the guest says about itself.
+
 ## Installation
 
 Run on every node, with the bridges the guests are connected to (for example
