@@ -3,9 +3,12 @@ Instance Metadata Service for Proxmox VE
 
 A guest requests `http://169.254.169.254/metadata` and gets its own metadata.
 The guest can use any IP address, it does not have to belong to a subnet known
-to the node. It only needs a route to `169.254.169.254` on its interface, for
-example `default dev eth0`. The exception is an address which the node itself
-uses, the node drops requests from it.
+to the node. The exception is an address which the node itself uses, the node
+drops requests from it.
+
+The guest needs no special route to `169.254.169.254`, its default route is
+enough. The node takes over the packets even if they are sent to the MAC address
+of the default gateway. A guest without a gateway can use `default dev eth0`.
 
 This is a naïve implementation, intended for lab use. The request travels all
 the way to the bridge and only then the node asks who sent it: it looks up the
