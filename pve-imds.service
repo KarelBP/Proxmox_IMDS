@@ -1,7 +1,7 @@
 [Unit]
 Description=Proxmox Instance Metadata Service
-After=networking.service imds-network.service
-Requires=imds-network.service
+After=networking.service imds-network.service metadata-arp.service
+Requires=imds-network.service metadata-arp.service
 
 [Service]
 Type=simple

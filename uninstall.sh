@@ -3,7 +3,6 @@
 set -e
 
 IP=/usr/sbin/ip
-SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # Check root privileges.
 if [ "$(id -u)" -ne 0 ]; then

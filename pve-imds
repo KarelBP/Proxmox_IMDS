@@ -2,4 +2,6 @@
 # session, the service itself logs requests and failed calls.
 Defaults:pve-imds !log_allowed, !pam_session
 
-pve-imds ALL=(root) NOPASSWD: /usr/bin/pvesh get *
+# Only the two calls the service makes: the list of guests and a guest config.
+pve-imds ALL=(root) NOPASSWD: /usr/bin/pvesh ^get /cluster/resources --type vm --output-format json$
+pve-imds ALL=(root) NOPASSWD: /usr/bin/pvesh ^get /nodes/[a-zA-Z0-9-]+/(qemu|lxc)/[0-9]+/config --output-format json$

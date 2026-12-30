@@ -46,8 +46,8 @@ After a live migration the guest still has the MAC address of the old node in
 its ARP cache. The new node takes over packets for `169.254.169.254` whatever
 MAC address they are sent to, so the guest does not have to notice anything.
 
-The rules contain the MAC address of the bridge. If it changes, restart
-`metadata-arp.service`.
+The rules contain the MAC address of the bridge and the names of its uplinks. If
+the MAC address changes or you add an uplink, restart `metadata-arp.service`.
 
 ## Firewall
 

@@ -15,7 +15,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 # Check required commands.
-for COMMAND in ip useradd usermod id install visudo systemctl; do
+for COMMAND in ip nft useradd usermod id install visudo systemctl; do
     if ! command -v "$COMMAND" >/dev/null 2>&1; then
         echo "ERROR: Required command not found: $COMMAND"
         exit 1
