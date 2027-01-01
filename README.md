@@ -1,5 +1,4 @@
-# Proxmox_IMDS
-Instance Metadata Service for Proxmox VE
+# Instance Metadata Service for Proxmox VE
 
 This is a naïve implementation, intended for lab use. A guest requests
 `http://169.254.169.254/metadata` and gets its own metadata. The request travels
